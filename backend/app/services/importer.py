@@ -15,13 +15,13 @@ from typing import Any
 import openpyxl
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import insert, select, text
+from sqlalchemy import func, insert, select, text
 from sqlalchemy.orm import Session
 
 from ..models import AuditLog, Organization, Person, PersonType, User
 from ..reference import STATUSES
 from ..schemas import PersonIn
-from ..scope import organization_scope
+from ..scope import organization_scope, visible_persons
 from . import audit, duplicates
 from .exporter import BASE_COLUMNS, available_columns
 from .people import clean_attributes, validate_placement
@@ -38,6 +38,8 @@ TEMPLATE = ["full_name", "email", "phone", "date_of_birth", "gender", "address",
 class Report:
     total: int = 0
     people: list[dict[str, Any]] = field(default_factory=list)
+    updates: list[dict[str, Any]] = field(default_factory=list)
+    updates_preview: list[dict[str, Any]] = field(default_factory=list)
     problems: list[dict[str, Any]] = field(default_factory=list)
     possible_duplicates: int = 0
 
@@ -105,7 +107,29 @@ def _headers(row: list[Any], known: dict[str, str]) -> list[str | None]:
     return result
 
 
-def check_file(db: Session, user: User, name: str, content: bytes, include_possible: bool) -> Report:
+def _plain(value: Any) -> Any:
+    return value.isoformat() if hasattr(value, "isoformat") else value
+
+
+def _find_existing(db: Session, user: User, org_id: int, email: str | None, phone: str | None) -> tuple[Person | None, str | None]:
+    if email:
+        match = db.scalar(
+            visible_persons(user).where(Person.organization_id == org_id, func.lower(Person.email) == email.lower())
+        )
+        if match:
+            return match, "email"
+    if phone:
+        match = db.scalar(
+            visible_persons(user).where(Person.organization_id == org_id, Person.phone == phone)
+        )
+        if match:
+            return match, "phone"
+    return None, None
+
+
+def check_file(
+    db: Session, user: User, name: str, content: bytes, include_possible: bool, mode: str = "add",
+) -> Report:
     known = available_columns(db)
     rows = read_table(name, content)
     first = next(rows, None)
@@ -177,18 +201,45 @@ def check_file(db: Session, user: User, name: str, content: bytes, include_possi
             else:
                 seen[key] = number
                 person = data.model_dump() | {"attributes": attributes}
-                contact = (data.phone, data.date_of_birth)
-                earlier = contacts.setdefault(contact, number) if all(contact) else number
-                matches = duplicates.matches_in_scope(db, user, person)
-                if matches or earlier != number:
-                    report.possible_duplicates += 1
-                    if not include_possible:
-                        problems.append(("row", f"may already exist as {matches[0][0].full_name} "
-                                                f"({matches[0][0].person_code})" if matches else
-                                         f"may be the same person as row {earlier} (same phone and birth date)"))
-                if not problems:
-                    person["_org_code"] = org.code
-                    report.people.append(person)
+                existing, matched_by = (
+                    _find_existing(db, user, org.id, data.email, data.phone) if mode == "upsert" else (None, None)
+                )
+                if existing is not None:
+                    diff_fields = (
+                        "full_name", "email", "phone", "date_of_birth", "gender",
+                        "address", "city", "department_id", "person_type", "status", "joined_on",
+                    )
+                    changes: dict[str, dict[str, Any]] = {}
+                    for k in diff_fields:
+                        old_val, new_val = getattr(existing, k), person[k]
+                        if old_val != new_val:
+                            changes[k] = {"from": _plain(old_val), "to": _plain(new_val)}
+                    merged_attrs = {**existing.attributes, **attributes}
+                    if merged_attrs != existing.attributes:
+                        changes["attributes"] = {"from": existing.attributes, "to": merged_attrs}
+                    if changes:
+                        report.updates.append({
+                            "person_id": existing.id,
+                            "values": {k: person[k] for k in diff_fields} | {"attributes": merged_attrs},
+                            "changes": changes,
+                        })
+                        report.updates_preview.append({
+                            "row": number, "person_id": existing.id, "person_code": existing.person_code,
+                            "full_name": existing.full_name, "matched_by": matched_by, "changes": changes,
+                        })
+                else:
+                    contact = (data.phone, data.date_of_birth)
+                    earlier = contacts.setdefault(contact, number) if all(contact) else number
+                    matches = duplicates.matches_in_scope(db, user, person)
+                    if matches or earlier != number:
+                        report.possible_duplicates += 1
+                        if not include_possible:
+                            problems.append(("row", f"may already exist as {matches[0][0].full_name} "
+                                                    f"({matches[0][0].person_code})" if matches else
+                                             f"may be the same person as row {earlier} (same phone and birth date)"))
+                    if not problems:
+                        person["_org_code"] = org.code
+                        report.people.append(person)
         for column, problem in problems:
             report.add(number, known.get(column, column), problem)
     if report.total == 0:
@@ -198,16 +249,34 @@ def check_file(db: Session, user: User, name: str, content: bytes, include_possi
 
 def save(db: Session, user: User, name: str, report: Report) -> None:
     people = report.people
-    numbers = db.scalars(text("select nextval('person_code_seq') from generate_series(1, :n)"), {"n": len(people)}).all()
-    values = [
-        {k: v for k, v in p.items() if k != "_org_code"} | {"person_code": f"{p['_org_code']}-{n:06d}", "version": 1}
-        for p, n in zip(people, numbers, strict=True)]
-    saved = db.scalars(insert(Person).returning(Person), values).all()
-    db.execute(insert(AuditLog), [
-        {"user_id": user.id, "organization_id": p.organization_id, "action": "import", "entity_type": "person",
-         "entity_id": p.id, "details": {"name": p.full_name, "code": p.person_code, "file": name[:120]}}
-        for p in saved])
-    for person in saved:
-        duplicates.refresh_person(db, person)
+    saved: list[Person] = []
+    if people:
+        numbers = db.scalars(text("select nextval('person_code_seq') from generate_series(1, :n)"), {"n": len(people)}).all()
+        values = [
+            {k: v for k, v in p.items() if k != "_org_code"} | {"person_code": f"{p['_org_code']}-{n:06d}", "version": 1}
+            for p, n in zip(people, numbers, strict=True)]
+        saved = list(db.scalars(insert(Person).returning(Person), values).all())
+        db.execute(insert(AuditLog), [
+            {"user_id": user.id, "organization_id": p.organization_id, "action": "import", "entity_type": "person",
+             "entity_id": p.id, "details": {"name": p.full_name, "code": p.person_code, "file": name[:120]}}
+            for p in saved])
+        for person in saved:
+            duplicates.refresh_person(db, person)
+
+    updated_count = 0
+    for item in report.updates:
+        person = db.get(Person, item["person_id"])
+        if person and person.deleted_at is None:
+            for k, v in item["values"].items():
+                setattr(person, k, v)
+            person.version += 1
+            person.updated_at = func.now()
+            audit.record(
+                db, user, "import_update", "person", person.id,
+                organization_id=person.organization_id, file=name[:120], changes=item["changes"],
+            )
+            duplicates.refresh_person(db, person)
+            updated_count += 1
+
     audit.record(db, user, "import_file", "import", file=name[:120], rows=report.total, added=len(saved),
-                 rejected=report.total - len(saved))
+                 updated=updated_count, rejected=report.total - len(saved) - len(report.updates))

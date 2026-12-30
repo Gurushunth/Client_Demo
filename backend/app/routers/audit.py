@@ -19,9 +19,16 @@ def audit_log(db: DB, user: Admin, page: int = 1, action: str | None = None):
         .outerjoin(Organization, Organization.id == AuditLog.organization_id)
         .outerjoin(Person, (AuditLog.entity_type == "person") & (Person.id == AuditLog.entity_id))
         .where(*where).order_by(AuditLog.id.desc()).limit(size).offset((max(page, 1) - 1) * size))
+    undone = set(
+        x for x in db.scalars(
+            select(AuditLog.details["source_audit_id"].as_integer())
+            .where(scope, AuditLog.action == "undo_merge")
+        ) if x is not None
+    )
     return {
         "actions": actions, "page_size": size,
         "total": db.scalar(select(func.count()).select_from(AuditLog).where(*where)),
+        "undone_merge_ids": sorted(undone),
         "rows": [
             {"id": log.id, "at": log.at, "by": email, "organization": org, "action": log.action,
              "entity_type": log.entity_type, "entity_id": log.entity_id,

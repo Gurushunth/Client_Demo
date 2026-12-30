@@ -66,3 +66,10 @@ def merge(pair_id: int, data: MergeIn, db: DB, user: Admin):
 def dismiss(pair_id: int, db: DB, user: Admin):
     duplicates.dismiss(db, user, pair_id)
     db.commit()
+
+
+@router.post("/undo/{audit_id}")
+def undo_merge(audit_id: int, db: DB, user: Admin):
+    result = duplicates.undo_merge(db, user, audit_id)
+    db.commit()
+    return result

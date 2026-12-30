@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { FileDown, LayoutDashboard, LogOut, type LucideIcon, Mail, Menu, Moon, ScrollText, Sun, Upload, Users, UsersRound, X } from "lucide-react";
+import { FileDown, LayoutDashboard, LogOut, type LucideIcon, Mail, Menu, Moon, ScrollText, ShieldCheck, Sun, Upload, Users, UsersRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { api } from "@/lib/api";
@@ -17,6 +17,7 @@ const ITEMS: Item[] = [
   { to: "/import", label: "Import", icon: Upload, show: (user) => user.is_admin },
   { to: "/exports", label: "Export log", icon: FileDown },
   { to: "/audit", label: "Audit log", icon: ScrollText, show: (user) => user.is_admin },
+  { to: "/admin", label: "Admin", icon: ShieldCheck, show: (user) => user.is_admin },
 ];
 
 function useTheme() {

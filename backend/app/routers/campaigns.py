@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -32,6 +33,17 @@ class PreviewIn(Strict):
 class CampaignIn(PreviewIn):
     idempotency_key: str = Field(min_length=16, max_length=64)
     expected_count: int
+    scheduled_at: datetime | None = None
+
+    @field_validator("scheduled_at")
+    @classmethod
+    def future_schedule(cls, value: datetime | None):
+        if value is not None:
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+            if value <= datetime.now(timezone.utc):
+                raise ValueError("scheduled_at must be in the future")
+        return value
 
 
 class ResolveIn(Strict):
@@ -54,7 +66,8 @@ def campaign_scope(user: User):
 def campaign_out(campaign: EmailCampaign, sender: str, counts: dict[str, int]) -> dict:
     return {
         "id": campaign.id, "subject": campaign.subject, "body": campaign.body, "sent_by": sender,
-        "created_at": campaign.created_at, "selected": campaign.selected_count,
+        "created_at": campaign.created_at, "scheduled_at": campaign.scheduled_at,
+        "selected": campaign.selected_count,
         "duplicates_removed": campaign.duplicate_count, "no_email": campaign.no_email_count,
         "already_sent": campaign.already_sent_count,
         "counts": {s: counts.get(s, 0) for s in STATUSES}, "total": sum(counts.values()),
@@ -93,13 +106,15 @@ def create(data: CampaignIn, db: DB, user: Editor):
         created_by=user.id, organization_id=user.organization_id, idempotency_key=data.idempotency_key,
         content_hash=digest, subject=data.subject, body=data.body, selected_count=audience.selected,
         duplicate_count=audience.duplicates, no_email_count=audience.no_email,
-        already_sent_count=audience.already_sent)
+        already_sent_count=audience.already_sent, scheduled_at=data.scheduled_at)
     db.add(campaign)
     db.flush()
+    delivery_base = {"campaign_id": campaign.id, "status": "queued", "attempts": 0}
+    if data.scheduled_at is not None:
+        delivery_base["next_attempt_at"] = data.scheduled_at
     db.execute(
         insert(EmailDelivery).on_conflict_do_nothing(),
-        [{"campaign_id": campaign.id, "person_id": p, "email": e, "status": "queued", "attempts": 0}
-         for p, e in audience.recipients])
+        [delivery_base | {"person_id": p, "email": e} for p, e in audience.recipients])
     audit.record(db, user, "send_email", "campaign", campaign.id, subject=data.subject,
                  **preview_out(audience))
     db.commit()

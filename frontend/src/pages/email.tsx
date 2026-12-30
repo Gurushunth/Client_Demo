@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, CircleHelp, Clock, type LucideIcon, Mail, Send, TriangleAlert } from "lucide-react";
+import { ArrowLeft, Check, CircleHelp, Clock, type LucideIcon, Mail, Send, Trash2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { toast } from "sonner";
@@ -8,7 +8,7 @@ import { Badge, Card, EmptyState, ErrorState, Notice, PageHeader, Skeleton, type
 import { Pager } from "@/components/ui/pager";
 import { Table, Td, Tr } from "@/components/ui/table";
 import { api } from "@/lib/api";
-import type { Campaign, Delivery, DeliveryStatus } from "@/lib/types";
+import type { Campaign, Delivery, DeliveryStatus, EmailTemplate } from "@/lib/types";
 import { cn, count, moment, plural } from "@/lib/utils";
 
 const STATUS: Record<DeliveryStatus, { label: string; tone: Tone; icon: LucideIcon }> = {
@@ -27,9 +27,21 @@ const StatusBadge = ({ status, children }: { status: DeliveryStatus; children?: 
 };
 
 export function EmailPage() {
+  const client = useQueryClient();
   const campaigns = useQuery({
     queryKey: ["campaigns"], queryFn: () => api.get<Campaign[]>("/campaigns"),
     refetchInterval: (query) => (query.state.data?.some(busy) ? 2000 : false),
+  });
+  const templates = useQuery({
+    queryKey: ["email-templates"],
+    queryFn: () => api.get<EmailTemplate[]>("/email-templates"),
+  });
+  const deleteTemplate = useMutation({
+    mutationFn: (id: number) => api.delete(`/email-templates/${id}`),
+    onSuccess: () => {
+      toast.success("Template deleted");
+      client.invalidateQueries({ queryKey: ["email-templates"] });
+    },
   });
   return (
     <>
@@ -45,7 +57,10 @@ export function EmailPage() {
             <Table head={["Subject", "Sent by", "Created", "Recipients", "Duplicates removed", "Delivery"]}>
               {campaigns.data.map((c) => (
                 <Tr key={c.id}>
-                  <Td><Link to={`/email/${c.id}`} className="font-medium text-primary hover:underline">{c.subject}</Link></Td>
+                  <Td>
+                    <Link to={`/email/${c.id}`} className="font-medium text-primary hover:underline">{c.subject}</Link>
+                    {c.scheduled_at && <p className="text-xs text-muted-foreground">Scheduled: {moment(c.scheduled_at)}</p>}
+                  </Td>
                   <Td>{c.sent_by}</Td>
                   <Td className="whitespace-nowrap">{moment(c.created_at)}</Td>
                   <Td>{count(c.total)}</Td>
@@ -56,6 +71,27 @@ export function EmailPage() {
             </Table>
           )}
       </Card>
+      {!!templates.data?.length && (
+        <Card className="mt-6 overflow-hidden">
+          <div className="border-b px-4 py-3">
+            <h2 className="font-semibold">Saved e-mail templates</h2>
+          </div>
+          <Table head={["Name", "Subject", "Updated", ""]}>
+            {templates.data.map((t) => (
+              <Tr key={t.id}>
+                <Td className="font-medium">{t.name}</Td>
+                <Td className="text-muted-foreground">{t.subject}</Td>
+                <Td className="whitespace-nowrap text-muted-foreground">{moment(t.updated_at)}</Td>
+                <Td className="text-right">
+                  <Button variant="ghost" size="icon-sm" aria-label={`Delete ${t.name}`} onClick={() => deleteTemplate.mutate(t.id)}>
+                    <Trash2 />
+                  </Button>
+                </Td>
+              </Tr>
+            ))}
+          </Table>
+        </Card>
+      )}
     </>
   );
 }

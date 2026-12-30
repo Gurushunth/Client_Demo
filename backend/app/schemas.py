@@ -143,7 +143,25 @@ class ActivityIn(Strict):
 class SavedFilterIn(Strict):
     name: str = Field(min_length=1, max_length=80)
     filters: PersonFilter
+    pinned: bool = False
 
 
 class SmartIn(Strict):
     text: str = Field(max_length=200)
+
+
+class BulkActivityIn(Strict):
+    selection: Selection
+    activity: ActivityIn
+
+
+class BulkStatusIn(Strict):
+    selection: Selection
+    status: str
+
+    @field_validator("status")
+    @classmethod
+    def known_status(cls, value):
+        if value not in STATUSES:
+            raise ValueError(f"must be one of {', '.join(STATUSES)}")
+        return value

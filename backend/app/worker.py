@@ -75,9 +75,20 @@ def flag_interrupted(db: Session) -> int:
     return count
 
 
-def build_message(delivery: EmailDelivery, campaign: EmailCampaign, person: Person, organisation: str) -> EmailMessage:
+def build_message(
+    delivery: EmailDelivery, campaign: EmailCampaign, person: Person, organisation: str, department: str = ""
+) -> EmailMessage:
     def fill(value: str) -> str:
-        return value.replace("{name}", person.full_name).replace("{organisation}", organisation)
+        return (
+            value.replace("{{full_name}}", person.full_name)
+            .replace("{{organisation}}", organisation)
+            .replace("{{department}}", department)
+            .replace("{{city}}", person.city)
+            .replace("{{person_type}}", person.person_type)
+            .replace("{{person_code}}", person.person_code)
+            .replace("{name}", person.full_name)
+            .replace("{organisation}", organisation)
+        )
 
     message = EmailMessage()
     message["From"] = get_settings().smtp_from
@@ -157,7 +168,8 @@ def process_one(db: Session, mailer: Mailer) -> bool:
     campaign = db.get(EmailCampaign, delivery.campaign_id)
     person = db.get(Person, delivery.person_id)
     organisation = db.get(Organization, person.organization_id).name
-    message = build_message(delivery, campaign, person, organisation)
+    department = db.get(Organization, person.department_id).name
+    message = build_message(delivery, campaign, person, organisation, department)
     db.commit()  # no open transaction while talking to the mail server
     try:
         mailer.send(message)

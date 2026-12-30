@@ -1,9 +1,10 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, Columns3, Download, Mail, Search, SearchX, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowUp, CalendarPlus, Columns3, Download, Mail, RefreshCw, Search, SearchX, UserPlus } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { BulkActivityDialog, BulkStatusDialog } from "@/components/people/bulk-dialogs";
 import { COLUMNS, DEFAULT_COLUMNS } from "@/components/people/columns";
 import { EmailDialog } from "@/components/people/email-dialog";
 import { ExportDialog } from "@/components/people/export-dialog";
@@ -62,7 +63,7 @@ export function PeoplePage() {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [adding, setAdding] = useState(false);
-  const [action, setAction] = useState<"export" | "email" | null>(null);
+  const [action, setAction] = useState<"export" | "email" | "bulk_activity" | "bulk_status" | null>(null);
 
   const result = useQuery({
     queryKey: ["people", filter, page, size, sort, descending],
@@ -180,6 +181,12 @@ export function PeoplePage() {
             </p>
           )}
           <div className="ml-auto flex flex-wrap gap-1.5">
+            {user.can_edit && (
+              <>
+                <Button variant="outline" size="sm" disabled={!targetCount} onClick={() => setAction("bulk_activity")}><CalendarPlus />Log activity</Button>
+                <Button variant="outline" size="sm" disabled={!targetCount} onClick={() => setAction("bulk_status")}><RefreshCw />Status</Button>
+              </>
+            )}
             <Button variant="outline" size="sm" disabled={!targetCount} onClick={() => setAction("export")}><Download />Export</Button>
             {user.can_email && <Button variant="outline" size="sm" disabled={!targetCount} onClick={() => setAction("email")}><Mail />E-mail</Button>}
             <SavedFilters filter={filter} onApply={setFilter} />
@@ -281,6 +288,8 @@ export function PeoplePage() {
 
       {action === "export" && <ExportDialog selection={selection} total={targetCount} columns={COLUMNS.filter((c) => columnIds.includes(c.id)).map((c) => c.id)} onClose={() => setAction(null)} />}
       {action === "email" && <EmailDialog selection={selection} total={targetCount} onClose={() => setAction(null)} />}
+      {action === "bulk_activity" && <BulkActivityDialog selection={selection} total={targetCount} onClose={() => setAction(null)} />}
+      {action === "bulk_status" && <BulkStatusDialog selection={selection} total={targetCount} onClose={() => setAction(null)} />}
       {adding && meta.data && (
         <PersonForm person={null} meta={meta.data} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/people/${p.id}`)} />
       )}

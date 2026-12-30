@@ -1,11 +1,11 @@
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 
 from ..deps import DB, CurrentUser
-from ..models import Activity, DuplicatePair, Organization, OrgType, Person, PersonType
+from ..models import Activity, DuplicatePair, Organization, OrgType, Person, PersonType, SavedFilter
 from ..scope import organization_scope, person_scope
 from ..services.duplicates import visible_pairs
 
@@ -55,11 +55,45 @@ def dashboard(db: DB, user: CurrentUser):
     if user.role in ("super_admin", "org_admin"):
         pending = db.scalar(select(func.count()).select_from(
             visible_pairs(user).with_only_columns(DuplicatePair.id).subquery()))
+
+    total_people = sum(by_type.values())
+    stale_cutoff = datetime.now(timezone.utc) - timedelta(days=365)
+    dq_row = db.execute(
+        select(
+            func.count().filter(Person.email.is_(None) | (Person.email == "")),
+            func.count().filter(Person.phone.is_(None) | (Person.phone == "")),
+            func.count().filter(Person.date_of_birth.is_(None)),
+            func.count().filter(Person.updated_at < stale_cutoff),
+        ).where(*live)
+    ).one()
+    missing_email, missing_phone, missing_dob, stale_records = dq_row
+    if total_people > 0:
+        present_fields = (3 * total_people) - (missing_email + missing_phone + missing_dob)
+        completeness_pct = round(100 * present_fields / (3 * total_people), 1)
+    else:
+        completeness_pct = 100.0
+
+    pinned_cohorts = [
+        {"id": f.id, "name": f.name, "filters": f.filters}
+        for f in db.scalars(
+            select(SavedFilter).where(SavedFilter.user_id == user.id, SavedFilter.pinned.is_(True))
+            .order_by(SavedFilter.name)
+        )
+    ]
+
     return {
-        "people": sum(by_type.values()), "active": by_status["active"],
+        "people": total_people, "active": by_status["active"],
         "organisations": sum(o.kind == "organisation" for o in organisations.values()),
         "departments": sum(o.kind == "department" for o in organisations.values()),
         "activities": db.scalar(events(func.count())), "pending_duplicates": pending,
+        "data_quality": {
+            "missing_email": missing_email,
+            "missing_phone": missing_phone,
+            "missing_dob": missing_dob,
+            "stale_records": stale_records,
+            "completeness_pct": completeness_pct,
+        },
+        "pinned_cohorts": pinned_cohorts,
         "by_org_type": [{"key": c, "label": label, "count": by_org_type[c]}
                         for c, label in org_types.items() if by_org_type[c]],
         "by_person_type": [{"key": c, "label": label, "count": by_type[c]}

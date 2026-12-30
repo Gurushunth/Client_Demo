@@ -51,9 +51,13 @@ export type Selection = { ids: number[] } | { filter: Filter };
 export type DeliveryStatus = "queued" | "sending" | "sent" | "failed" | "needs_review";
 
 export type Campaign = {
-  id: number; subject: string; body: string; sent_by: string; created_at: string; selected: number;
-  duplicates_removed: number; no_email: number; already_sent: number; total: number;
+  id: number; subject: string; body: string; sent_by: string; created_at: string; scheduled_at?: string | null;
+  selected: number; duplicates_removed: number; no_email: number; already_sent: number; total: number;
   counts: Record<DeliveryStatus, number>;
+};
+
+export type EmailTemplate = {
+  id: number; name: string; subject: string; body: string; created_at: string; updated_at: string;
 };
 
 export type Delivery = {

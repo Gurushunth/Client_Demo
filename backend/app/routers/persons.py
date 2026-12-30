@@ -1,16 +1,16 @@
 import time
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update as sql_update
 from sqlalchemy.dialects.postgresql import insert
 
 from ..deps import DB, CurrentUser, Editor
 from ..models import Activity, AuditLog, Organization, Person, User
-from ..schemas import ActivityIn, PersonCreate, PersonIn, PersonUpdate, SearchIn
+from ..schemas import ActivityIn, BulkActivityIn, BulkStatusIn, PersonCreate, PersonIn, PersonUpdate, SearchIn
 from ..scope import get_visible_person
 from ..services import audit, duplicates
 from ..services.people import (
-    build_query, clean_attributes, order, person_out, validate_placement, with_organisations,
+    build_query, clean_attributes, order, person_out, selected_persons, validate_placement, with_organisations,
 )
 
 router = APIRouter(prefix="/persons", tags=["people"])
@@ -142,3 +142,49 @@ def add_activity(person_id: int, data: ActivityIn, db: DB, user: Editor):
                  kind=data.kind, title=data.title, event_date=data.event_date.isoformat())
     db.commit()
     return {"id": new_id}
+
+
+@router.post("/bulk-activity", status_code=201)
+def bulk_activity(data: BulkActivityIn, db: DB, user: Editor):
+    ids = db.scalars(
+        selected_persons(db, user, data.selection).with_only_columns(Person.id)
+    ).all()
+    if not ids:
+        raise HTTPException(422, "No people matched your selection")
+    payload = data.activity.model_dump()
+    rows = [{"person_id": pid, "created_by": user.id, **payload} for pid in ids]
+    inserted = db.scalars(
+        insert(Activity).on_conflict_do_nothing().returning(Activity.id), rows
+    ).all()
+    db.execute(
+        sql_update(Person).where(Person.id.in_(ids)).values(updated_at=func.now())
+        .execution_options(synchronize_session=False)
+    )
+    audit.record(
+        db, user, "bulk_activity", "person", organization_id=user.organization_id,
+        selected=len(ids), added=len(inserted), kind=data.activity.kind,
+        title=data.activity.title, event_date=data.activity.event_date.isoformat(),
+    )
+    db.commit()
+    return {"selected": len(ids), "added": len(inserted)}
+
+
+@router.post("/bulk-status")
+def bulk_status(data: BulkStatusIn, db: DB, user: Editor):
+    ids = db.scalars(
+        selected_persons(db, user, data.selection).with_only_columns(Person.id)
+    ).all()
+    if not ids:
+        raise HTTPException(422, "No people matched your selection")
+    updated = db.execute(
+        sql_update(Person)
+        .where(Person.id.in_(ids), Person.status != data.status)
+        .values(status=data.status, version=Person.version + 1, updated_at=func.now())
+        .execution_options(synchronize_session=False)
+    ).rowcount
+    audit.record(
+        db, user, "bulk_status", "person", organization_id=user.organization_id,
+        selected=len(ids), updated=updated, status=data.status,
+    )
+    db.commit()
+    return {"selected": len(ids), "updated": updated, "status": data.status}

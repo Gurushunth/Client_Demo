@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Sparkles } from "lucide-react";
+import { ArrowRight, Pin, ShieldAlert, Sparkles } from "lucide-react";
 import { Link } from "react-router";
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, type TooltipContentProps, XAxis, YAxis } from "recharts";
 import { Button } from "@/components/ui/button";
@@ -10,8 +10,15 @@ import type { Filter } from "@/lib/types";
 import { count, day } from "@/lib/utils";
 
 type Group = { key: string; label: string; count: number };
+type DataQuality = {
+  missing_email: number; missing_phone: number; missing_dob: number;
+  stale_records: number; completeness_pct: number;
+};
+type PinnedCohort = { id: number; name: string; filters: Filter };
 type Data = {
   people: number; active: number; organisations: number; departments: number; activities: number; pending_duplicates: number | null;
+  data_quality?: DataQuality;
+  pinned_cohorts?: PinnedCohort[];
   by_org_type: Group[]; by_person_type: Group[]; by_department: Group[]; department_total: number;
   monthly_activities: { month: string; count: number }[];
   recent: { id: number; person_id: number; name: string; kind: string; title: string; event_date: string; result: string | null }[];
@@ -131,6 +138,47 @@ export function DashboardPage() {
                 </BarChart>
               </ResponsiveContainer>
             </Card>
+            {d.data_quality && (
+              <Card className="p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-2 font-semibold"><ShieldAlert className="size-4 text-muted-foreground" />Data quality & completeness</h2>
+                  <span className="text-lg font-semibold">{d.data_quality.completeness_pct}%</span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${d.data_quality.completeness_pct}%` }} />
+                </div>
+                <dl className="mt-4 grid grid-cols-2 gap-3 text-[13px]">
+                  <div className="rounded-md border p-2.5">
+                    <dt className="text-muted-foreground">Missing e-mail</dt>
+                    <dd className="mt-0.5 text-base font-semibold">{count(d.data_quality.missing_email)}</dd>
+                  </div>
+                  <div className="rounded-md border p-2.5">
+                    <dt className="text-muted-foreground">Missing phone</dt>
+                    <dd className="mt-0.5 text-base font-semibold">{count(d.data_quality.missing_phone)}</dd>
+                  </div>
+                  <div className="rounded-md border p-2.5">
+                    <dt className="text-muted-foreground">Missing birth date</dt>
+                    <dd className="mt-0.5 text-base font-semibold">{count(d.data_quality.missing_dob)}</dd>
+                  </div>
+                  <div className="rounded-md border p-2.5">
+                    <dt className="text-muted-foreground">Not updated &gt;1 yr</dt>
+                    <dd className="mt-0.5 text-base font-semibold">{count(d.data_quality.stale_records)}</dd>
+                  </div>
+                </dl>
+              </Card>
+            )}
+            {!!d.pinned_cohorts?.length && (
+              <Card className="p-5">
+                <h2 className="mb-3 flex items-center gap-2 font-semibold"><Pin className="size-4 text-muted-foreground" />Pinned cohorts</h2>
+                <div className="flex flex-wrap gap-2">
+                  {d.pinned_cohorts.map((c) => (
+                    <Button key={c.id} asChild variant="outline" size="sm">
+                      <Link to={peopleLink(c.filters)}>{c.name}<ArrowRight /></Link>
+                    </Button>
+                  ))}
+                </div>
+              </Card>
+            )}
             {hasGroups && recent}
           </div>
         </div>

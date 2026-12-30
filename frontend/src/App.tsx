@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/layout";
 import { ErrorState } from "./components/ui/display";
 import { SessionProvider, useSession } from "./lib/session";
+import { AdminPage } from "./pages/admin";
 import { AuditPage } from "./pages/audit";
 import { DashboardPage } from "./pages/dashboard";
 import { ComparePage, DuplicatesPage } from "./pages/duplicates";
@@ -33,6 +34,7 @@ export function App() {
           {session.data.is_admin && <Route path="/duplicates/:id" element={<ComparePage />} />}
           {session.data.is_admin && <Route path="/import" element={<ImportPage />} />}
           {session.data.is_admin && <Route path="/audit" element={<AuditPage />} />}
+          {session.data.is_admin && <Route path="/admin" element={<AdminPage />} />}
           <Route path="/exports" element={<ExportsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

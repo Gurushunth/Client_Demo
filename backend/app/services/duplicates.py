@@ -198,6 +198,81 @@ def merge(db: Session, user: User, pair_id: int, survivor_id: int, versions: dic
         merged_id=drop.id, merged_code=drop.person_code, merged_name=drop.full_name, changes=changes,
         activities_moved=moved, moved_activity_ids=sorted(moved_ids), activities_already_present=repeated,
         merged_record={k: _plain(getattr(drop, k)) for k in MERGEABLE} | {"attributes": drop.attributes})
+
+
+def undo_merge(db: Session, user: User, audit_id: int) -> dict[str, Any]:
+    """Restore a soft-deleted merged person, revert kept-record changes, and move activities back."""
+    from datetime import date as _date
+    from ..models import AuditLog
+
+    log = db.get(AuditLog, audit_id)
+    if log is None or log.action != "merge" or log.entity_type != "person":
+        raise HTTPException(404, "Merge record not found")
+    if user.role != "super_admin" and log.organization_id != user.organization_id:
+        raise HTTPException(404, "Merge record not found")
+
+    details = log.details or {}
+    keep_id = log.entity_id
+    drop_id = details.get("merged_id")
+    if not keep_id or not drop_id:
+        raise HTTPException(422, "This merge entry cannot be undone automatically")
+
+    people = {p.id: p for p in db.scalars(
+        select(Person).where(Person.id.in_([keep_id, drop_id])).order_by(Person.id).with_for_update()
+        .execution_options(populate_existing=True))}
+    keep = people.get(keep_id)
+    drop = people.get(drop_id)
+    if not keep or not drop:
+        raise HTTPException(404, "Merged records not found")
+    if drop.deleted_at is None or drop.merged_into_id != keep.id:
+        raise HTTPException(409, "This merge has already been undone")
+
+    # Restore the soft-deleted person
+    drop.deleted_at = None
+    drop.merged_into_id = None
+    drop.version += 1
+    drop.updated_at = func.now()
+
+    # Revert changes made to the kept person
+    changes = details.get("changes") or {}
+    for field_name, diff in changes.items():
+        if field_name == "attributes":
+            keep.attributes = diff.get("from", {})
+        elif field_name in MERGEABLE:
+            val = diff.get("from")
+            if field_name in ("date_of_birth", "joined_on") and isinstance(val, str):
+                val = _date.fromisoformat(val)
+            setattr(keep, field_name, val)
+    if changes:
+        keep.version += 1
+        keep.updated_at = func.now()
+
+    # Move activities back to the restored person
+    moved_ids = details.get("moved_activity_ids") or []
+    moved_back = 0
+    if moved_ids:
+        moved_back = db.execute(
+            update(Activity).where(Activity.id.in_(moved_ids), Activity.person_id == keep.id)
+            .values(person_id=drop.id).execution_options(synchronize_session=False)
+        ).rowcount
+
+    # Restore the DuplicatePair to pending if it exists
+    a_id, b_id = sorted((keep.id, drop.id))
+    db.execute(
+        update(DuplicatePair)
+        .where(DuplicatePair.person_a_id == a_id, DuplicatePair.person_b_id == b_id, DuplicatePair.status == "merged")
+        .values(status="pending", reviewed_by=None, reviewed_at=None)
+    )
+
+    refresh_person(db, keep)
+    refresh_person(db, drop)
+    audit.record(
+        db, user, "undo_merge", "person", keep.id, organization_id=keep.organization_id,
+        restored_id=drop.id, restored_code=drop.person_code, restored_name=drop.full_name,
+        activities_restored=moved_back, source_audit_id=audit_id,
+    )
+    return {"restored_id": drop.id, "restored_code": drop.person_code, "restored_name": drop.full_name,
+            "activities_restored": moved_back}
     return {"survivor_id": keep.id, "activities_moved": moved, "activities_already_present": len(repeated)}
 
 

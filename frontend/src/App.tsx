@@ -5,6 +5,7 @@ import { ErrorState } from "./components/ui/display";
 import { SessionProvider, useSession } from "./lib/session";
 import { LoginPage } from "./pages/login";
 import { PeoplePage } from "./pages/people";
+import { PersonPage } from "./pages/person";
 
 export function App() {
   const session = useSession();
@@ -18,6 +19,7 @@ export function App() {
       <Routes>
         <Route element={<Layout />}>
           <Route path="/people" element={<PeoplePage />} />
+          <Route path="/people/:id" element={<PersonPage />} />
           <Route path="*" element={<Navigate to="/people" replace />} />
         </Route>
       </Routes>

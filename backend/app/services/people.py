@@ -119,10 +119,10 @@ def order(query: PersonQuery, sort: str | None, descending: bool) -> Select[tupl
         statement = statement.join(Org, Org.id == Person.organization_id)
     if sort == "department":
         statement = statement.join(Dept, Dept.id == Person.department_id)
-    column = SORTS[sort]
-    return statement.order_by(
-        column.desc().nulls_last() if descending else column.asc().nulls_last(),
-        Person.id.desc() if descending else Person.id)
+    column = SORTS[sort].desc() if descending else SORTS[sort].asc()
+    if sort == "joined_on":  # the only sortable column that can be empty
+        column = column.nulls_last()
+    return statement.order_by(column, Person.id.desc() if descending else Person.id)
 
 
 def selected_persons(db: Session, user: User, selection: Selection) -> Select[tuple[Person]]:

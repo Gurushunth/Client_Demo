@@ -1,10 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ColumnDef, flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Search, SearchX, UserPlus } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns3, Download, Mail, Search, SearchX, UserPlus } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { COLUMNS, DEFAULT_COLUMNS } from "@/components/people/columns";
+import { EmailDialog } from "@/components/people/email-dialog";
+import { ExportDialog } from "@/components/people/export-dialog";
 import { compact, FilterBar, FilterChips } from "@/components/people/filters";
 import { PersonForm } from "@/components/people/person-form";
 import { SavedFilters } from "@/components/people/saved-filters";
@@ -12,9 +14,10 @@ import { Button } from "@/components/ui/button";
 import { Card, EmptyState, ErrorState, PageHeader, Skeleton } from "@/components/ui/display";
 import { Checkbox, Input, Select } from "@/components/ui/form";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/overlay";
+import { Pager } from "@/components/ui/pager";
 import { api } from "@/lib/api";
 import { useCurrentUser, useMeta } from "@/lib/session";
-import type { Filter, Person, SearchResult } from "@/lib/types";
+import type { Filter, Person, SearchResult, Selection } from "@/lib/types";
 import { cn, count, plural } from "@/lib/utils";
 
 /** Filters, sorting and page live in the address bar, so Back and shared links work. */
@@ -59,6 +62,7 @@ export function PeoplePage() {
   const [picked, setPicked] = useState<Set<number>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [action, setAction] = useState<"export" | "email" | null>(null);
 
   const result = useQuery({
     queryKey: ["people", filter, page, size, sort, descending],
@@ -67,7 +71,6 @@ export function PeoplePage() {
   });
   const rows = result.data?.rows ?? [];
   const total = result.data?.total ?? 0;
-  const pages = Math.max(1, Math.ceil(total / size));
 
   const clearSelection = () => { setPicked(new Set()); setAllMatching(false); };
   const setFilter = (next: Filter) => {
@@ -94,6 +97,9 @@ export function PeoplePage() {
   const pageIds = rows.map((r) => r.id);
   const pageChecked = allMatching || (pageIds.length > 0 && pageIds.every((id) => picked.has(id)));
   const selectedCount = allMatching ? total : picked.size;
+  // Nothing ticked means: everyone who matches the filters.
+  const selection: Selection = picked.size && !allMatching ? { ids: [...picked] } : { filter };
+  const targetCount = selectedCount || total;
   function togglePerson(id: number, on: boolean) {
     const next = new Set(allMatching ? pageIds : picked);
     on ? next.add(id) : next.delete(id);
@@ -174,6 +180,8 @@ export function PeoplePage() {
             </p>
           )}
           <div className="ml-auto flex flex-wrap gap-1.5">
+            <Button variant="outline" size="sm" disabled={!targetCount} onClick={() => setAction("export")}><Download />Export</Button>
+            {user.can_email && <Button variant="outline" size="sm" disabled={!targetCount} onClick={() => setAction("email")}><Mail />E-mail</Button>}
             <SavedFilters filter={filter} onApply={setFilter} />
             <Popover>
               <PopoverTrigger asChild><Button variant="outline" size="sm"><Columns3 />Columns</Button></PopoverTrigger>
@@ -266,15 +274,13 @@ export function PeoplePage() {
                 {[25, 50, 100].map((n) => <option key={n}>{n}</option>)}
               </Select>
             </label>
-            <div className="flex items-center gap-2">
-              <span className="text-muted-foreground">{count((page - 1) * size + 1)}–{count(Math.min(page * size, total))} of {count(total)}</span>
-              <Button variant="outline" size="icon" aria-label="Previous page" disabled={page <= 1} onClick={() => update({ page: String(page - 1) })}><ChevronLeft /></Button>
-              <Button variant="outline" size="icon" aria-label="Next page" disabled={page >= pages} onClick={() => update({ page: String(page + 1) })}><ChevronRight /></Button>
-            </div>
+            <Pager page={page} size={size} total={total} onPage={(n) => update({ page: String(n) })} />
           </div>
         )}
       </Card>
 
+      {action === "export" && <ExportDialog selection={selection} total={targetCount} columns={COLUMNS.filter((c) => columnIds.includes(c.id)).map((c) => c.id)} onClose={() => setAction(null)} />}
+      {action === "email" && <EmailDialog selection={selection} total={targetCount} onClose={() => setAction(null)} />}
       {adding && meta.data && (
         <PersonForm person={null} meta={meta.data} onClose={() => setAdding(false)} onSaved={(p) => navigate(`/people/${p.id}`)} />
       )}

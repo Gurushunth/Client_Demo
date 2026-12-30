@@ -45,3 +45,18 @@ export type Filter = {
 export type SearchResult = {
   rows: Person[]; total: number; page: number; page_size: number; fuzzy_words: string[]; took_ms: number;
 };
+
+export type Selection = { ids: number[] } | { filter: Filter };
+
+export type DeliveryStatus = "queued" | "sending" | "sent" | "failed" | "needs_review";
+
+export type Campaign = {
+  id: number; subject: string; body: string; sent_by: string; created_at: string; selected: number;
+  duplicates_removed: number; no_email: number; already_sent: number; total: number;
+  counts: Record<DeliveryStatus, number>;
+};
+
+export type Delivery = {
+  id: number; person_id: number; name: string; code: string; email: string; status: DeliveryStatus;
+  attempts: number; error: string | null; sent_at: string | null;
+};

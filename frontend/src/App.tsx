@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/layout";
 import { ErrorState } from "./components/ui/display";
 import { SessionProvider, useSession } from "./lib/session";
+import { CampaignPage, EmailPage } from "./pages/email";
+import { ExportsPage } from "./pages/exports";
 import { LoginPage } from "./pages/login";
 import { PeoplePage } from "./pages/people";
 import { PersonPage } from "./pages/person";
@@ -20,6 +22,9 @@ export function App() {
         <Route element={<Layout />}>
           <Route path="/people" element={<PeoplePage />} />
           <Route path="/people/:id" element={<PersonPage />} />
+          {session.data.can_email && <Route path="/email" element={<EmailPage />} />}
+          {session.data.can_email && <Route path="/email/:id" element={<CampaignPage />} />}
+          <Route path="/exports" element={<ExportsPage />} />
           <Route path="*" element={<Navigate to="/people" replace />} />
         </Route>
       </Routes>

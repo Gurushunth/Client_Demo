@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { LogOut, type LucideIcon, Menu, Moon, Sun, Users, X } from "lucide-react";
+import { FileDown, LogOut, type LucideIcon, Mail, Menu, Moon, Sun, Users, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { api } from "@/lib/api";
@@ -11,6 +11,8 @@ type Item = { to: string; label: string; icon: LucideIcon; show?: (user: User) =
 
 const ITEMS: Item[] = [
   { to: "/people", label: "People", icon: Users },
+  { to: "/email", label: "E-mail", icon: Mail, show: (user) => user.can_email },
+  { to: "/exports", label: "Export log", icon: FileDown },
 ];
 
 function useTheme() {

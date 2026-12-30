@@ -55,6 +55,16 @@ services:
       retries: 20
     restart: unless-stopped
 
+  worker:
+    <<: *backend
+    command: python -m app.worker
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
   web:
     build: ./frontend
     image: people-portal-web

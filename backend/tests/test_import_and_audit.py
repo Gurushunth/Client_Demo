@@ -42,6 +42,15 @@ def test_commit_adds_the_good_rows_once(org, search):
     assert again.status_code == 422, "the same file must not add people twice"
 
 
+def test_two_spellings_in_one_file_are_questioned(org):
+    text = HEADER + ("Spelling Kaviya,,5558800021,1949-02-01,Salem,CSE,student,,\n"
+                     "Spelling Kavya,,5558800021,1949-02-01,Salem,CSE,student,,\n"
+                     "Spelling Brother,,5558800021,1951-02-01,Salem,CSE,student,,\n")
+    report = upload(org, text).json()
+    assert [(p["row"], "row 2" in p["problem"]) for p in report["problems"]] == [(3, True)]
+    assert upload(org, text, include_possible="true").json()["valid"] == 3
+
+
 def test_excel_and_our_own_export_can_be_imported(org, search):
     ids = [r["id"] for r in search(org, person_types=["student"], page_size=3)["rows"]]
     exported = org.post("/api/exports", json={"format": "xlsx", "selection": {"ids": ids}}).content

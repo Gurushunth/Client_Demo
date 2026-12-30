@@ -94,6 +94,8 @@ def test_merge_keeps_every_activity_and_records_it(org, twin_records, db):
     log = db.scalar(select(AuditLog).where(AuditLog.action == "merge", AuditLog.entity_id == first["id"]))
     assert log.details["merged_code"] == second["person_code"]
     assert log.details["merged_record"]["full_name"] == "Laxmi Example"
+    only_second = next(a["id"] for a in merged["activities"] if a["title"] == "Only second")
+    assert log.details["moved_activity_ids"] == [only_second], "a merge can be reversed by hand"
 
 
 def test_the_merged_record_is_gone_from_lists_and_points_to_the_kept_one(org, twin_records, search):

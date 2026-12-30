@@ -173,9 +173,10 @@ def merge(db: Session, user: User, pair_id: int, survivor_id: int, versions: dic
     same_event = select(other.id).where(
         other.person_id == keep.id, other.kind == Activity.kind,
         func.lower(other.title) == func.lower(Activity.title), other.event_date == Activity.event_date).exists()
-    moved = db.execute(
+    moved_ids = db.scalars(
         update(Activity).where(Activity.person_id == drop.id, ~same_event).values(person_id=keep.id)
-        .execution_options(synchronize_session=False)).rowcount
+        .returning(Activity.id).execution_options(synchronize_session=False)).all()
+    moved = len(moved_ids)
     # The same event on both records: the database allows it once per person, so the
     # second copy stays on the merged record and is listed in the audit log.
     repeated = [
@@ -195,7 +196,7 @@ def merge(db: Session, user: User, pair_id: int, survivor_id: int, versions: dic
     audit.record(
         db, user, "merge", "person", keep.id, organization_id=keep.organization_id,
         merged_id=drop.id, merged_code=drop.person_code, merged_name=drop.full_name, changes=changes,
-        activities_moved=moved, activities_already_present=repeated,
+        activities_moved=moved, moved_activity_ids=sorted(moved_ids), activities_already_present=repeated,
         merged_record={k: _plain(getattr(drop, k)) for k in MERGEABLE} | {"attributes": drop.attributes})
     return {"survivor_id": keep.id, "activities_moved": moved, "activities_already_present": len(repeated)}
 

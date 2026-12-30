@@ -1,0 +1,6 @@
+full_name,email,phone,date_of_birth,city,department,person_type,cgpa,skills
+Demo Kaviya,demo.kaviya@example.com,5550199001,2006-05-05,Coimbatore,CSE,student,8.4,"Python, SQL"
+Demo Kavya,demo.kavya@example.com,5550199001,2006-05-05,Coimbatore,CSE,student,8.4,Python
+Demo Ravi,demo.ravi@example.com,5550199002,2005-02-15,Erode,ECE,student,7.2,IoT
+,missing.name@example.com,5550199003,2005-02-15,Erode,ECE,student,7.2,
+Demo Wrong,not-an-email,12,2005-02-15,Erode,XYZ,student,17,

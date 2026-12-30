@@ -122,6 +122,7 @@ def check_file(db: Session, user: User, name: str, content: bytes, include_possi
 
     report = Report()
     seen: dict[tuple, int] = {}
+    contacts: dict[tuple, int] = {}
     for number, raw in enumerate(rows, 2):
         cells = {k: _cell(v) for k, v in zip(headers, raw, strict=False) if k}
         if not any(cells.values()):
@@ -176,12 +177,15 @@ def check_file(db: Session, user: User, name: str, content: bytes, include_possi
             else:
                 seen[key] = number
                 person = data.model_dump() | {"attributes": attributes}
+                contact = (data.phone, data.date_of_birth)
+                earlier = contacts.setdefault(contact, number) if all(contact) else number
                 matches = duplicates.matches_in_scope(db, user, person)
-                if matches:
+                if matches or earlier != number:
                     report.possible_duplicates += 1
                     if not include_possible:
-                        found = matches[0][0]
-                        problems.append(("row", f"may already exist as {found.full_name} ({found.person_code})"))
+                        problems.append(("row", f"may already exist as {matches[0][0].full_name} "
+                                                f"({matches[0][0].person_code})" if matches else
+                                         f"may be the same person as row {earlier} (same phone and birth date)"))
                 if not problems:
                     person["_org_code"] = org.code
                     report.people.append(person)

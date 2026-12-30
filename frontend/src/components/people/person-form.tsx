@@ -49,9 +49,11 @@ export function PersonForm({ person, meta, onClose, onSaved }: {
   const type = meta.person_types.find((t) => t.code === values.person_type);
   const set = (key: keyof Values, value: string) => setValues((v) => ({ ...v, [key]: value }));
 
+  type Match = { id: number; full_name: string; person_code: string; organization: string; department: string; score: number };
+  const [matches, setMatches] = useState<Match[] | null>(null);
   const save = useMutation({
     meta: { handlesErrors: true },
-    mutationFn: () => {
+    mutationFn: (confirmed: boolean) => {
       const fields = new Set(type?.fields.map((f) => f.key));
       const body = {
         ...values,
@@ -60,7 +62,7 @@ export function PersonForm({ person, meta, onClose, onSaved }: {
       };
       return person
         ? api.put<Person>(`/persons/${person.id}`, { ...body, version })
-        : api.post<Person>("/persons", body);
+        : api.post<Person>("/persons", { ...body, confirm_not_duplicate: confirmed });
     },
     onSuccess: async (saved) => {
       toast.success(person ? "Changes saved" : `${saved.full_name} was added`);
@@ -69,8 +71,9 @@ export function PersonForm({ person, meta, onClose, onSaved }: {
       onSaved(saved);
     },
     onError: (error) => {
-      const detail = error instanceof ApiError ? (error.detail as { code?: string; current?: Person }) : undefined;
+      const detail = error instanceof ApiError ? (error.detail as { code?: string; current?: Person; matches?: Match[] }) : undefined;
       if (detail?.code === "version_conflict" && detail.current) setConflict(detail.current);
+      setMatches(detail?.code === "possible_duplicates" ? (detail.matches ?? null) : null);
     },
   });
 
@@ -132,11 +135,24 @@ export function PersonForm({ person, meta, onClose, onSaved }: {
             <Button size="sm" variant="outline" onClick={keepMyEdits}>Keep my edits on top of theirs</Button>
           </div>
         </Notice>
+      ) : save.isError && matches ? (
+        <Notice tone="warning" className="mb-4">
+          <p className="font-semibold">This person may already be in the register.</p>
+          <ul className="my-2 grid gap-1">
+            {matches.map((m) => (
+              <li key={m.id}>
+                <a href={`/people/${m.id}`} target="_blank" rel="noreferrer" className="font-medium underline">{m.full_name}</a>{" "}
+                ({m.person_code}, {m.department}, {m.organization}), {Math.round(m.score * 100)}% match
+              </li>
+            ))}
+          </ul>
+          <Button size="sm" variant="outline" className="text-foreground" busy={save.isPending} onClick={() => save.mutate(true)}>Add anyway, it is someone else</Button>
+        </Notice>
       ) : save.isError && <Notice tone="bad" className="mb-4">{save.error.message}</Notice>}
 
       <form
         id="person-form" className="grid gap-x-4 gap-y-3.5 sm:grid-cols-2 lg:grid-cols-3"
-        onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }}
+        onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(false); }}
       >
         <FormField label="Full name" className="lg:col-span-2">
           {(id) => <Input id={id} required minLength={2} maxLength={160} value={values.full_name} onChange={(e) => set("full_name", e.target.value)} />}

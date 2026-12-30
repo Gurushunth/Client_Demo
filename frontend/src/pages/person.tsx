@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CalendarPlus, EyeOff, History, Pencil, Sparkles } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Navigate, useNavigate, useParams } from "react-router";
 import { toast } from "sonner";
 import { STATUS_TONES } from "@/components/people/columns";
 import { PersonForm } from "@/components/people/person-form";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Badge, Card, EmptyState, ErrorState, Notice, PageHeader, Skeleton } from "@/components/ui/display";
 import { FormField, Input, Select } from "@/components/ui/form";
 import { Dialog } from "@/components/ui/overlay";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import { useCurrentUser, useMeta } from "@/lib/session";
 import type { Activity, Meta, Person } from "@/lib/types";
 import { day, moment } from "@/lib/utils";
@@ -96,6 +96,9 @@ export function PersonPage() {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const detail = useQuery({ queryKey: ["person", id], queryFn: () => api.get<Detail>(`/persons/${id}`) });
+
+  const merged = detail.error instanceof ApiError ? (detail.error.detail as { code?: string; into?: number } | undefined) : undefined;
+  if (merged?.code === "merged") return <Navigate to={`/people/${merged.into}`} replace />;
 
   const back = <Button variant="ghost" size="sm" className="mb-3 -ml-2.5" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate("/people"))}><ArrowLeft />Back</Button>;
   if (detail.isError) return <>{back}<Card><ErrorState error={detail.error} retry={() => detail.refetch()} /></Card></>;

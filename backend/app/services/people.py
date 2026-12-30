@@ -95,11 +95,12 @@ def build_query(db: Session, user: User, f: PersonFilter) -> PersonQuery:
     db.execute(text(f"set local pg_trgm.word_similarity_threshold = {FUZZY_THRESHOLD}"))
     for word in words:
         exact = _contains(word, user)
-        fuzzy = f.fuzzy == "on"
-        if f.fuzzy == "auto":
+        # Codes and numbers have to match exactly: a similar code is a different person.
+        fuzzy = f.fuzzy != "off" and len(word) >= MIN_FUZZY_LENGTH and not any(c.isdigit() for c in word)
+        if fuzzy and f.fuzzy == "auto":
             # Fall back to similar spellings only when the word itself is nowhere to be found.
             fuzzy = not db.scalar(select(visible_persons(user).where(exact).exists()))
-        if fuzzy and len(word) >= MIN_FUZZY_LENGTH and not word.isdigit():
+        if fuzzy:
             result.fuzzy_words.append(word)
             exact = or_(exact, literal(word).op("<%")(Person.search_text))
         result.statement = result.statement.where(exact)

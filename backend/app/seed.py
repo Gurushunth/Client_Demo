@@ -19,8 +19,10 @@ from psycopg.types.json import Jsonb
 
 from . import seed_data as words
 from .config import get_settings
+from .db import SessionLocal
 from .reference import ORG_TYPES, PERSON_TYPES
 from .security import hash_password
+from .services import duplicates
 
 # Fixed, so that the same seed always produces the same data.
 TODAY = date(2026, 12, 15)
@@ -260,7 +262,8 @@ class Generator:
     def add_event(self, person: dict, kind: str) -> None:
         rng = self.rng
         titles, results = words.EVENTS[kind]
-        when = max(person["joined"], self.past_date(3.5))
+        since = min(int(3.5 * 365), max(1, (TODAY - person["joined"]).days))
+        when = TODAY - timedelta(days=rng.randrange(since))
         organiser = rng.choice(["Kovai Demo District", "Skill Mission Demo", "Industry Forum Demo",
                                 "Host organisation"])
         self.activities.append(
@@ -347,6 +350,10 @@ def seed(conn: psycopg.Connection, total: int, random_seed: int) -> None:
         for table in ("persons", "organizations"):
             cur.execute(f"select setval(pg_get_serial_sequence('{table}', 'id'), max(id)) from {table}")
     conn.execute("analyze")
+    with SessionLocal() as db:
+        pairs = duplicates.scan_all(db)
+        db.commit()
+    print(f"duplicate check found {pairs:,} pairs to review", flush=True)
     print(f"database seeded in {time.perf_counter() - started:.1f}s", flush=True)
 
 

@@ -8,7 +8,7 @@ from ..deps import DB, CurrentUser, Editor
 from ..models import Activity, AuditLog, Organization, Person, User
 from ..schemas import ActivityIn, PersonCreate, PersonIn, PersonUpdate, SearchIn
 from ..scope import get_visible_person
-from ..services import audit
+from ..services import audit, duplicates
 from ..services.people import (
     build_query, clean_attributes, order, person_out, validate_placement, with_organisations,
 )
@@ -34,6 +34,12 @@ def search(data: SearchIn, db: DB, user: CurrentUser):
 
 @router.get("/{person_id}")
 def detail(person_id: int, db: DB, user: CurrentUser):
+    merged_into = db.scalar(select(Person.merged_into_id).where(Person.id == person_id))
+    if merged_into:
+        # Old links keep working, if the user may see the record that was kept.
+        kept = get_visible_person(db, user, merged_into)
+        raise HTTPException(404, {
+            "code": "merged", "into": kept.id, "message": f"This record was merged into {kept.person_code}."})
     person = get_visible_person(db, user, person_id)
     events = db.scalars(
         select(Activity).where(Activity.person_id == person_id)
@@ -68,6 +74,16 @@ def create(data: PersonCreate, db: DB, user: Editor):
     person_type = validate_placement(db, user, data)
     values = data.model_dump(include=set(EDITABLE))
     values["attributes"] = clean_attributes(person_type, data.attributes)
+    if not data.confirm_not_duplicate:
+        matches = duplicates.matches_in_scope(db, user, values)
+        if matches:
+            raise HTTPException(409, {
+                "code": "possible_duplicates",
+                "message": "This person may already be in the register.",
+                "matches": [
+                    {"id": p.id, "full_name": p.full_name, "person_code": p.person_code,
+                     "organization": p.organization.name, "department": p.department.name,
+                     "score": score, "reasons": reasons} for p, score, reasons in matches]})
     org = db.get(Organization, data.organization_id)
     number = db.scalar(text("select nextval('person_code_seq')"))
     person = Person(**values, person_code=f"{org.code}-{number:06d}")
@@ -75,6 +91,7 @@ def create(data: PersonCreate, db: DB, user: Editor):
     db.flush()
     audit.record(db, user, "create", "person", person.id, organization_id=org.id,
                  name=person.full_name, code=person.person_code)
+    duplicates.refresh_person(db, person)  # pairs added anyway still go to the review list
     db.commit()
     return person_out(get_visible_person(db, user, person.id), user)
 
@@ -105,6 +122,8 @@ def update(person_id: int, data: PersonUpdate, db: DB, user: Editor):
         person.updated_at = func.now()
         audit.record(db, user, "update", "person", person.id,
                      organization_id=person.organization_id, changes=changes)
+        if changes.keys() & {"full_name", "phone", "date_of_birth", "email"}:
+            duplicates.refresh_person(db, person)
     db.commit()
     db.refresh(person)
     return person_out(person, user)

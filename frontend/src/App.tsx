@@ -3,6 +3,8 @@ import { Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/layout";
 import { ErrorState } from "./components/ui/display";
 import { SessionProvider, useSession } from "./lib/session";
+import { DashboardPage } from "./pages/dashboard";
+import { ComparePage, DuplicatesPage } from "./pages/duplicates";
 import { CampaignPage, EmailPage } from "./pages/email";
 import { ExportsPage } from "./pages/exports";
 import { LoginPage } from "./pages/login";
@@ -20,12 +22,15 @@ export function App() {
     <SessionProvider user={session.data}>
       <Routes>
         <Route element={<Layout />}>
+          <Route path="/" element={<DashboardPage />} />
           <Route path="/people" element={<PeoplePage />} />
           <Route path="/people/:id" element={<PersonPage />} />
           {session.data.can_email && <Route path="/email" element={<EmailPage />} />}
           {session.data.can_email && <Route path="/email/:id" element={<CampaignPage />} />}
+          {session.data.is_admin && <Route path="/duplicates" element={<DuplicatesPage />} />}
+          {session.data.is_admin && <Route path="/duplicates/:id" element={<ComparePage />} />}
           <Route path="/exports" element={<ExportsPage />} />
-          <Route path="*" element={<Navigate to="/people" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </SessionProvider>

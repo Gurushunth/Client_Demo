@@ -1,0 +1,69 @@
+name: people-portal
+
+x-backend: &backend
+  build: ./backend
+  image: people-portal-backend
+  env_file: .env
+  environment:
+    POSTGRES_HOST: db
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?Create .env first - see README}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Create .env first - see README}
+      POSTGRES_DB: ${POSTGRES_DB:?Create .env first - see README}
+    command: postgres -c shared_buffers=256MB -c work_mem=32MB -c random_page_cost=1.1
+    shm_size: 256mb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+  # Catches every e-mail. The inbox is only reachable from this machine.
+  mailpit:
+    image: axllent/mailpit:latest
+    environment:
+      MP_MAX_MESSAGES: 100000
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    restart: unless-stopped
+
+  # Runs once: applies migrations, then seeds the database if it is empty.
+  setup:
+    <<: *backend
+    command: python -m app.bootstrap
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *backend
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 2 --no-server-header
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    image: people-portal-web
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:

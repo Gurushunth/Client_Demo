@@ -1,0 +1,16 @@
+fastapi==0.170.4
+uvicorn[standard]==0.58.0
+sqlalchemy==2.0.59
+psycopg[binary]==3.3.11
+alembic==1.20.1
+pydantic==2.14.4
+pydantic-settings==2.16.4
+argon2-cffi==25.1.0
+email-validator==2.4.0
+python-multipart==0.0.37
+XlsxWriter==3.3.7
+openpyxl==3.1.5
+reportlab==4.5.1
+# tests
+pytest==9.2.0
+httpx==0.29.0

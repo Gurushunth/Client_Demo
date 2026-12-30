@@ -2,7 +2,7 @@ from fastapi import APIRouter, FastAPI
 from sqlalchemy import text
 
 from .deps import DB
-from .routers import auth, campaigns, dashboard, duplicates, exports, filters, meta, persons
+from .routers import audit, auth, campaigns, dashboard, duplicates, exports, filters, imports, meta, persons
 
 app = FastAPI(
     title="People Data Portal API", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
@@ -16,6 +16,6 @@ def health(db: DB):
     return {"status": "ok"}
 
 
-for module in (auth, meta, persons, filters, exports, campaigns, duplicates, dashboard):
+for module in (auth, meta, persons, filters, exports, campaigns, duplicates, dashboard, imports, audit):
     api.include_router(module.router)
 app.include_router(api)

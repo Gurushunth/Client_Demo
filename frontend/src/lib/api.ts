@@ -10,7 +10,7 @@ function describe(status: number, detail: unknown): string {
   if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
     return (detail as Issue[])
-      .map((i) => `${String(i.loc.at(-1)).replaceAll("_", " ")}: ${i.msg.replace("Value error, ", "")}`)
+      .map((i) => `${String(i.loc.at(-1)).replaceAll("_", " ")}: ${i.msg.replace(/^(Value error, |value )/, "")}`)
       .join("; ");
   }
   if (detail && typeof detail === "object" && "message" in detail) return String(detail.message);

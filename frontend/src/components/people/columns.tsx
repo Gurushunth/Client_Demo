@@ -31,12 +31,12 @@ export const COLUMNS: Column[] = [
   { id: "organization", label: "Organisation", sort: "organization", cell: (p) => <span className="block max-w-52 truncate" title={p.organization}>{p.organization}</span> },
   { id: "department", label: "Department", sort: "department", cell: (p) => <span title={p.department}>{p.department_code}</span> },
   { id: "city", label: "City", sort: "city", nowrap: true, cell: (p) => p.city },
-  { id: "email", label: "E-mail", cell: (p) => <span className="block max-w-52 truncate" title={p.email ?? undefined}>{p.email}</span> },
-  { id: "phone", label: "Phone", nowrap: true, cell: (p) => <span className="font-mono text-[13px]">{p.phone}</span> },
   {
     id: "status", label: "Status", sort: "status", nowrap: true,
     cell: (p, meta) => <Badge tone={STATUS_TONES[p.status]}>{meta?.statuses[p.status] ?? p.status}</Badge>,
   },
+  { id: "email", label: "E-mail", cell: (p) => <span className="block max-w-52 truncate" title={p.email ?? undefined}>{p.email}</span> },
+  { id: "phone", label: "Phone", nowrap: true, cell: (p) => <span className="font-mono text-[13px]">{p.phone}</span> },
   { id: "date_of_birth", label: "Date of birth", nowrap: true, cell: (p) => day(p.date_of_birth) },
   { id: "gender", label: "Gender", cell: (p) => p.gender },
   { id: "address", label: "Address", cell: (p) => p.address },
@@ -54,5 +54,5 @@ export const COLUMNS: Column[] = [
 ];
 
 export const DEFAULT_COLUMNS = [
-  "full_name", "person_code", "person_type", "organization", "department", "city", "email", "phone", "status",
+  "full_name", "person_code", "person_type", "organization", "department", "city", "status", "email", "phone",
 ];

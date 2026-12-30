@@ -27,7 +27,7 @@ services:
 
   # Catches every e-mail. The inbox is only reachable from this machine.
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.1
     environment:
       MP_MAX_MESSAGES: 100000
     ports:

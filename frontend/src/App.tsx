@@ -3,10 +3,12 @@ import { Navigate, Route, Routes } from "react-router";
 import { Layout } from "./components/layout";
 import { ErrorState } from "./components/ui/display";
 import { SessionProvider, useSession } from "./lib/session";
+import { AuditPage } from "./pages/audit";
 import { DashboardPage } from "./pages/dashboard";
 import { ComparePage, DuplicatesPage } from "./pages/duplicates";
 import { CampaignPage, EmailPage } from "./pages/email";
 import { ExportsPage } from "./pages/exports";
+import { ImportPage } from "./pages/import";
 import { LoginPage } from "./pages/login";
 import { PeoplePage } from "./pages/people";
 import { PersonPage } from "./pages/person";
@@ -29,6 +31,8 @@ export function App() {
           {session.data.can_email && <Route path="/email/:id" element={<CampaignPage />} />}
           {session.data.is_admin && <Route path="/duplicates" element={<DuplicatesPage />} />}
           {session.data.is_admin && <Route path="/duplicates/:id" element={<ComparePage />} />}
+          {session.data.is_admin && <Route path="/import" element={<ImportPage />} />}
+          {session.data.is_admin && <Route path="/audit" element={<AuditPage />} />}
           <Route path="/exports" element={<ExportsPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

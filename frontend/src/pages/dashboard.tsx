@@ -68,6 +68,23 @@ export function DashboardPage() {
     ...(d.organisations > 1 ? [{ label: "Organisations", value: d.organisations, note: `${count(d.departments)} departments` }] : d.departments > 1 ? [{ label: "Departments", value: d.departments, note: "" }] : []),
     { label: "Activities recorded", value: d.activities, note: "Events of every kind" },
   ];
+  const byType = <BarList title="People by type" groups={d.by_person_type} total={d.people} filter={(key) => ({ person_types: [key] })} />;
+  const recent = (
+    <Card className="p-5">
+      <h2 className="mb-3 font-semibold">Recent activity</h2>
+      {!d.recent.length && <EmptyState icon={Sparkles} title="No activities yet" />}
+      <ul className="divide-y">
+        {d.recent.map((a) => (
+          <li key={a.id} className="flex items-baseline justify-between gap-3 py-2">
+            <span className="min-w-0"><Link to={`/people/${a.person_id}`} className="font-medium text-primary hover:underline">{a.name}</Link> <span className="text-muted-foreground">{a.title}{a.result && `, ${a.result.toLowerCase()}`}</span></span>
+            <span className="flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground"><Badge className="max-sm:hidden">{meta.data?.activity_kinds[a.kind] ?? a.kind}</Badge>{day(a.event_date)}</span>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+  // One department has nothing to break down, so the person types take the first column.
+  const hasGroups = d.by_org_type.length > 1 || d.department_total > 1;
   return (
     <>
       {header}
@@ -93,11 +110,13 @@ export function DashboardPage() {
         </Card>
         <div className="grid items-start gap-4 lg:grid-cols-2">
           <div className="grid gap-4">
-          {d.by_org_type.length > 1 && <BarList title="People by organisation type" groups={d.by_org_type} total={d.people} filter={(key) => ({ org_types: [key] })} />}
-          {d.department_total > 1 && <BarList title="People by department" note={d.department_total > 10 ? `The 10 largest of ${d.department_total}` : undefined} groups={d.by_department} total={d.people} filter={(key) => ({ department_codes: [key] })} />}
+            {!hasGroups && byType}
+            {!hasGroups && recent}
+            {d.by_org_type.length > 1 && <BarList title="People by organisation type" groups={d.by_org_type} total={d.people} filter={(key) => ({ org_types: [key] })} />}
+            {d.department_total > 1 && <BarList title="People by department" note={d.department_total > 10 ? `The 10 largest of ${d.department_total}` : undefined} groups={d.by_department} total={d.people} filter={(key) => ({ department_codes: [key] })} />}
           </div>
           <div className="grid gap-4">
-            <BarList title="People by type" groups={d.by_person_type} total={d.people} filter={(key) => ({ person_types: [key] })} />
+            {hasGroups && byType}
             <Card className="p-5">
               <h2 className="mb-4 font-semibold">Activities per month</h2>
               <ResponsiveContainer width="100%" height={210}>
@@ -112,18 +131,7 @@ export function DashboardPage() {
                 </BarChart>
               </ResponsiveContainer>
             </Card>
-            <Card className="p-5">
-              <h2 className="mb-3 font-semibold">Recent activity</h2>
-              {!d.recent.length && <EmptyState icon={Sparkles} title="No activities yet" />}
-              <ul className="divide-y">
-                {d.recent.map((a) => (
-                  <li key={a.id} className="flex items-baseline justify-between gap-3 py-2">
-                    <span className="min-w-0"><Link to={`/people/${a.person_id}`} className="font-medium text-primary hover:underline">{a.name}</Link> <span className="text-muted-foreground">{a.title}{a.result && `, ${a.result.toLowerCase()}`}</span></span>
-                    <span className="flex shrink-0 items-center gap-2 text-[13px] text-muted-foreground"><Badge className="max-sm:hidden">{meta.data?.activity_kinds[a.kind] ?? a.kind}</Badge>{day(a.event_date)}</span>
-                  </li>
-                ))}
-              </ul>
-            </Card>
+            {hasGroups && recent}
           </div>
         </div>
       </div>

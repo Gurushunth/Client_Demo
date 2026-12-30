@@ -61,13 +61,13 @@ class Selection(Strict):
 
 
 class PersonIn(Strict):
-    full_name: str = Field(min_length=2, max_length=160)
+    full_name: str = Field(max_length=160)
     email: EmailStr | None = None
-    phone: str | None = Field(None, pattern=r"^[0-9]{7,15}$")
+    phone: str | None = None
     date_of_birth: date | None = None
     gender: str | None = None
     address: str | None = Field(None, max_length=300)
-    city: str = Field(min_length=2, max_length=80)
+    city: str = Field(max_length=80)
     organization_id: int
     department_id: int
     person_type: str
@@ -83,7 +83,17 @@ class PersonIn(Strict):
     @field_validator("full_name", "city")
     @classmethod
     def single_spaces(cls, value: str) -> str:
-        return " ".join(value.split())
+        value = " ".join(value.split())
+        if len(value) < 2:
+            raise ValueError("is required (at least 2 letters)")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def digits_only(cls, value):
+        if value is not None and not (value.isascii() and value.isdigit() and 7 <= len(value) <= 15):
+            raise ValueError("must be 7 to 15 digits, without spaces or signs")
+        return value
 
     @field_validator("status")
     @classmethod
